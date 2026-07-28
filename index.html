@@ -6,6 +6,7 @@
 <title>Sổ Quỹ · MKT Team</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Text:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
   :root{
     --paper:#E7E4DA;
@@ -32,7 +33,7 @@
     min-height:100vh;
     padding:28px 14px 60px;
   }
-  .wrap{max-width:640px;margin:0 auto;}
+  .wrap{max-width:660px;margin:0 auto;}
 
   /* ---- Header stamp ---- */
   .stamp{
@@ -80,9 +81,6 @@
     height:0;border-top:2px dashed var(--line);
     margin:0 -22px;
   }
-  .perf::before, .perf::after{
-    content:"";display:none;
-  }
   .stat-row{
     display:flex;
     margin:0 -22px;
@@ -96,17 +94,21 @@
   .stat-val.in{color:var(--green);}
   .stat-val.out{color:var(--red);}
 
-  /* ---- Add button / form ---- */
-  .add-btn{
-    display:block;width:100%;margin-top:16px;
+  /* ---- Toolbar (Add + Export) ---- */
+  .toolbar{display:flex;gap:8px;margin-top:16px;}
+  .add-btn, .export-btn{
+    flex:1;
     background:var(--ink);color:var(--card);
     border:none;border-radius:4px;
-    font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:13.5px;
-    letter-spacing:0.04em;
-    padding:13px;cursor:pointer;
+    font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:13px;
+    letter-spacing:0.03em;
+    padding:13px 10px;cursor:pointer;
     text-transform:uppercase;
   }
   .add-btn:hover{background:#2c3555;}
+  .export-btn{background:var(--card);color:var(--ink);border:1.5px solid var(--ink);}
+  .export-btn:hover{background:#EFEDE4;}
+  .export-btn:disabled{opacity:0.5;cursor:wait;}
 
   .form-card{
     background:var(--card);
@@ -136,9 +138,20 @@
     border:1.5px solid var(--line);border-radius:3px;
     padding:9px 10px;background:#FEFEFC;color:var(--ink);
   }
+  .field input[type="file"]{padding:7px 8px;font-size:12.5px;}
   .field input:focus, .field select:focus, .field textarea:focus{outline:none;border-color:var(--ink);}
+  .field-hint{font-size:10px;color:var(--ink-soft);margin-top:4px;}
   .row2{display:flex;gap:10px;}
   .row2 .field{flex:1;}
+  .attach-preview{
+    display:flex;align-items:center;gap:8px;margin-top:6px;
+    font-size:11.5px;color:var(--ink-soft);
+  }
+  .attach-preview img{height:34px;border-radius:3px;border:1px solid var(--line);}
+  .attach-preview button{
+    border:none;background:none;color:var(--red);text-decoration:underline;
+    font-family:'IBM Plex Mono',monospace;font-size:11px;cursor:pointer;padding:0;
+  }
   .save-btn{
     width:100%;padding:12px;border:none;border-radius:4px;
     background:var(--ink);color:var(--card);
@@ -185,11 +198,18 @@
   .entry-left{min-width:0;}
   .entry-date{font-size:10.5px;color:var(--ink-soft);letter-spacing:0.05em;}
   .entry-note{font-size:13.5px;font-weight:600;margin-top:2px;word-break:break-word;}
+  .entry-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;align-items:center;}
   .entry-cat{
-    display:inline-block;margin-top:5px;font-size:10px;letter-spacing:0.04em;
+    font-size:10px;letter-spacing:0.04em;
     color:var(--ink-soft);border:1px dashed var(--line);border-radius:10px;
     padding:2px 8px;text-transform:uppercase;
   }
+  .entry-attach{
+    font-size:10px;letter-spacing:0.02em;color:var(--amber);
+    border:1px solid var(--amber);border-radius:10px;padding:2px 8px;
+    cursor:pointer;background:none;font-family:'IBM Plex Mono',monospace;
+  }
+  .entry-attach:hover{background:#F7EBD7;}
   .entry-right{text-align:right;flex-shrink:0;}
   .entry-amt{font-size:15px;font-weight:700;}
   .entry-amt.in{color:var(--green);}
@@ -216,6 +236,7 @@
     background:var(--ink);color:var(--card);padding:10px 18px;border-radius:4px;
     font-size:12.5px;font-family:'IBM Plex Mono',monospace;
     opacity:0;transition:opacity 0.25s;pointer-events:none;z-index:50;
+    max-width:85vw;text-align:center;
   }
   .toast.show{opacity:1;}
 </style>
@@ -245,7 +266,10 @@
     </div>
   </div>
 
-  <button class="add-btn" id="toggleFormBtn">+ Thêm giao dịch</button>
+  <div class="toolbar">
+    <button class="add-btn" id="toggleFormBtn">+ Thêm giao dịch</button>
+    <button class="export-btn" id="exportBtn">⇩ Xuất Excel</button>
+  </div>
 
   <div class="form-card" id="formCard">
     <div class="type-toggle">
@@ -278,6 +302,12 @@
         <option>Khác</option>
       </select>
     </div>
+    <div class="field">
+      <label>File đính kèm (hóa đơn / biên nhận — nếu có)</label>
+      <input type="file" id="f_attach" accept="image/*,.pdf">
+      <div class="field-hint">Ảnh hoặc PDF, nên dưới ~1.5MB để tránh đầy dung lượng lưu trữ.</div>
+      <div class="attach-preview" id="attachPreview" style="display:none;"></div>
+    </div>
     <button class="save-btn" id="saveBtn">Lưu giao dịch</button>
     <button class="cancel-btn" id="cancelBtn">Hủy</button>
   </div>
@@ -291,17 +321,19 @@
 
   <div class="tape" id="tape"></div>
 
-  <div class="footer-note">Dữ liệu được lưu riêng cho bạn, tự động cập nhật mỗi lần thêm giao dịch.</div>
+  <div class="footer-note">Dữ liệu và file đính kèm được lưu riêng cho bạn, tự động cập nhật mỗi lần thêm giao dịch.</div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
 const STORAGE_KEY = 'mkt-ledger-entries';
+const ATTACH_PREFIX = 'mkt-ledger-attach:';
 let entries = [];
 let currentType = 'in';
 let currentFilter = 'all';
 let currentMonth = 'all';
+let pendingAttachment = null; // { name, mime, dataUrl } staged before save
 
 const $ = (id) => document.getElementById(id);
 
@@ -316,20 +348,20 @@ function showToast(msg){
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'), 1800);
+  setTimeout(()=>t.classList.remove('show'), 2200);
 }
 
 const SEED_ENTRIES = [
-  { id:'seed01', date:'2026-06-01', type:'in',  amount:5000000,  note:'Nhận ngân sách quảng cáo tháng 6', category:'' },
-  { id:'seed02', date:'2026-06-01', type:'out', amount:7464564,  note:'Chi quảng cáo tháng 6', category:'Ads Facebook' },
-  { id:'seed03', date:'2026-07-01', type:'out', amount:8500000,  note:'Chi phí acc tiktok', category:'Ads TikTok' },
-  { id:'seed04', date:'2026-07-01', type:'in',  amount:10000000, note:'Nhận ngân sách tháng 7', category:'' },
-  { id:'seed05', date:'2026-07-01', type:'out', amount:3140000,  note:'Chi lương UGC 3.140.000đ', category:'Nhân sự / Freelance' },
-  { id:'seed06', date:'2026-07-01', type:'in',  amount:15000000, note:'Nhận ngân sách thêm 15 tr', category:'' },
-  { id:'seed07', date:'2026-07-01', type:'out', amount:9567563,  note:'Chi phí acc fb tháng 7 (tính đến 28)', category:'Ads Facebook' },
-  { id:'seed08', date:'2026-07-01', type:'out', amount:3300000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok' },
-  { id:'seed09', date:'2026-07-01', type:'out', amount:1298000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok' },
-  { id:'seed10', date:'2026-07-01', type:'out', amount:900000,   note:'Chi phí seeding tiktok (30k/bài x 30 bài)', category:'Nhân sự / Freelance' }
+  { id:'seed01', date:'2026-06-01', type:'in',  amount:5000000,  note:'Nhận ngân sách quảng cáo tháng 6', category:'', hasAttachment:false },
+  { id:'seed02', date:'2026-06-01', type:'out', amount:7464564,  note:'Chi quảng cáo tháng 6', category:'Ads Facebook', hasAttachment:false },
+  { id:'seed03', date:'2026-07-01', type:'out', amount:8500000,  note:'Chi phí acc tiktok', category:'Ads TikTok', hasAttachment:false },
+  { id:'seed04', date:'2026-07-01', type:'in',  amount:10000000, note:'Nhận ngân sách tháng 7', category:'', hasAttachment:false },
+  { id:'seed05', date:'2026-07-01', type:'out', amount:3140000,  note:'Chi lương UGC 3.140.000đ', category:'Nhân sự / Freelance', hasAttachment:false },
+  { id:'seed06', date:'2026-07-01', type:'in',  amount:15000000, note:'Nhận ngân sách thêm 15 tr', category:'', hasAttachment:false },
+  { id:'seed07', date:'2026-07-01', type:'out', amount:9567563,  note:'Chi phí acc fb tháng 7 (tính đến 28)', category:'Ads Facebook', hasAttachment:false },
+  { id:'seed08', date:'2026-07-01', type:'out', amount:3300000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok', hasAttachment:false },
+  { id:'seed09', date:'2026-07-01', type:'out', amount:1298000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok', hasAttachment:false },
+  { id:'seed10', date:'2026-07-01', type:'out', amount:900000,   note:'Chi phí seeding tiktok (30k/bài x 30 bài)', category:'Nhân sự / Freelance', hasAttachment:false }
 ];
 
 async function loadEntries(){
@@ -377,7 +409,6 @@ function populateMonthFilter(){
 function render(){
   populateMonthFilter();
 
-  // totals always over ALL entries (overall balance), not filtered
   const totalIn = entries.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0);
   const totalOut = entries.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
   const balance = totalIn - totalOut;
@@ -388,7 +419,6 @@ function render(){
   balEl.textContent = fmt(balance);
   balEl.classList.toggle('neg', balance < 0);
 
-  // filtered list for display
   const search = $('searchBox').value.trim().toLowerCase();
   let list = entries.slice().sort((a,b)=> (b.date+b.id).localeCompare(a.date+a.id));
 
@@ -416,8 +446,11 @@ function render(){
         <div class="entry-left">
           <div class="entry-date">${dateLabel}${e.type==='in' ? ' · Vào MKT team' : ' · Chi'}</div>
           <div class="entry-note">${escapeHtml(e.note || '(không có nội dung)')}</div>
-          ${e.category ? `<span class="entry-cat">${escapeHtml(e.category)}</span>` : ''}
-          <button class="del-btn" data-id="${e.id}">Xóa</button>
+          <div class="entry-tags">
+            ${e.category ? `<span class="entry-cat">${escapeHtml(e.category)}</span>` : ''}
+            ${e.hasAttachment ? `<button class="entry-attach" data-id="${e.id}" data-view="1">📎 ${escapeHtml(e.attachmentName||'File')}</button>` : ''}
+          </div>
+          <button class="del-btn" data-id="${e.id}" data-del="1">Xóa</button>
         </div>
         <div class="entry-right">
           <div class="entry-amt ${e.type}">${e.type==='in' ? '+' : '-'}${fmt(e.amount)}</div>
@@ -425,8 +458,11 @@ function render(){
       </div>`;
   }).join('');
 
-  tape.querySelectorAll('.del-btn').forEach(btn=>{
+  tape.querySelectorAll('[data-del="1"]').forEach(btn=>{
     btn.addEventListener('click', () => deleteEntry(btn.dataset.id));
+  });
+  tape.querySelectorAll('[data-view="1"]').forEach(btn=>{
+    btn.addEventListener('click', () => viewAttachment(btn.dataset.id));
   });
 }
 
@@ -437,11 +473,28 @@ function escapeHtml(str){
 }
 
 async function deleteEntry(id){
-  if(!confirm('Xóa giao dịch này?')) return;
+  if(!confirm('Xóa giao dịch này? File đính kèm (nếu có) cũng sẽ bị xóa.')) return;
   entries = entries.filter(e => e.id !== id);
   await saveEntries();
+  try{ await window.storage.delete(ATTACH_PREFIX + id, false); }catch(e){}
   render();
   showToast('Đã xóa giao dịch');
+}
+
+async function viewAttachment(id){
+  try{
+    const res = await window.storage.get(ATTACH_PREFIX + id, false);
+    if(!res || !res.value){ showToast('Không tìm thấy file đính kèm'); return; }
+    const data = JSON.parse(res.value);
+    const byteChars = atob(data.dataUrl.split(',')[1]);
+    const bytes = new Uint8Array(byteChars.length);
+    for(let i=0;i<byteChars.length;i++){ bytes[i] = byteChars.charCodeAt(i); }
+    const blob = new Blob([bytes], {type:data.mime});
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+  }catch(e){
+    showToast('⚠ Không mở được file đính kèm');
+  }
 }
 
 // --- form interactions ---
@@ -450,19 +503,50 @@ $('toggleFormBtn').addEventListener('click', () => {
   $('formCard').classList.add('open');
   $('toggleFormBtn').style.display = 'none';
 });
-$('cancelBtn').addEventListener('click', () => {
+function resetForm(){
   $('formCard').classList.remove('open');
   $('toggleFormBtn').style.display = 'block';
   $('f_amount').value = '';
   $('f_note').value = '';
   $('f_cat').value = '';
-});
+  $('f_attach').value = '';
+  pendingAttachment = null;
+  $('attachPreview').style.display = 'none';
+  $('attachPreview').innerHTML = '';
+}
+$('cancelBtn').addEventListener('click', resetForm);
 
 document.querySelectorAll('.type-toggle button').forEach(btn=>{
   btn.addEventListener('click', () => {
     currentType = btn.dataset.type;
     document.querySelectorAll('.type-toggle button').forEach(b=>b.classList.toggle('active', b===btn));
   });
+});
+
+$('f_attach').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if(!file){ pendingAttachment = null; $('attachPreview').style.display='none'; return; }
+  if(file.size > 4.5 * 1024 * 1024){
+    showToast('⚠ File quá lớn (giới hạn ~4.5MB), chọn file nhỏ hơn');
+    e.target.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    pendingAttachment = { name: file.name, mime: file.type || 'application/octet-stream', dataUrl: reader.result };
+    const prev = $('attachPreview');
+    prev.style.display = 'flex';
+    const isImg = (file.type||'').startsWith('image/');
+    prev.innerHTML = (isImg ? `<img src="${reader.result}">` : '📄') +
+      `<span>${escapeHtml(file.name)}</span> <button type="button" id="removeAttachBtn">Bỏ file</button>`;
+    $('removeAttachBtn').addEventListener('click', () => {
+      pendingAttachment = null;
+      $('f_attach').value = '';
+      prev.style.display = 'none';
+      prev.innerHTML = '';
+    });
+  };
+  reader.readAsDataURL(file);
 });
 
 $('saveBtn').addEventListener('click', async () => {
@@ -480,19 +564,28 @@ $('saveBtn').addEventListener('click', async () => {
     return;
   }
 
-  entries.push({
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
-    date, type: currentType, amount, note, category
-  });
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  const newEntry = {
+    id, date, type: currentType, amount, note, category,
+    hasAttachment: !!pendingAttachment,
+    attachmentName: pendingAttachment ? pendingAttachment.name : ''
+  };
+
+  if(pendingAttachment){
+    try{
+      const ok = await window.storage.set(ATTACH_PREFIX + id, JSON.stringify(pendingAttachment), false);
+      if(!ok){ showToast('⚠ Không lưu được file đính kèm, giao dịch vẫn được lưu'); newEntry.hasAttachment=false; }
+    }catch(e){
+      showToast('⚠ Lỗi lưu file đính kèm, giao dịch vẫn được lưu');
+      newEntry.hasAttachment = false;
+    }
+  }
+
+  entries.push(newEntry);
   await saveEntries();
   render();
   showToast(currentType === 'in' ? '✓ Đã thêm tiền vào MKT team' : '✓ Đã ghi nhận chi phí');
-
-  $('formCard').classList.remove('open');
-  $('toggleFormBtn').style.display = 'block';
-  $('f_amount').value = '';
-  $('f_note').value = '';
-  $('f_cat').value = '';
+  resetForm();
 });
 
 $('monthFilter').addEventListener('change', (e) => {
@@ -507,6 +600,138 @@ document.querySelectorAll('.chip').forEach(chip=>{
     render();
   });
 });
+
+// --- Export to Excel ---
+$('exportBtn').addEventListener('click', exportExcel);
+
+async function exportExcel(){
+  const btn = $('exportBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang xuất...';
+  try{
+    const list = entries.slice().sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Sổ Quỹ MKT Team';
+    wb.created = new Date();
+    const ws = wb.addWorksheet('Sổ quỹ', { views:[{state:'frozen', ySplit:1}] });
+
+    ws.columns = [
+      { header:'STT', key:'stt', width:6 },
+      { header:'Ngày', key:'date', width:12 },
+      { header:'Loại', key:'type', width:14 },
+      { header:'Nội dung', key:'note', width:38 },
+      { header:'Danh mục', key:'category', width:18 },
+      { header:'Tiền vào (VND)', key:'in', width:16 },
+      { header:'Tiền chi (VND)', key:'out', width:16 },
+      { header:'Số dư lũy kế (VND)', key:'balance', width:18 },
+      { header:'File đính kèm', key:'attach', width:26 },
+    ];
+
+    const headerRow = ws.getRow(1);
+    headerRow.eachCell(cell => {
+      cell.font = { bold:true, color:{argb:'FFFFFDF8'} };
+      cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FF1C2541'} };
+      cell.alignment = { vertical:'middle', horizontal:'center' };
+      cell.border = { bottom:{style:'thin', color:{argb:'FF000000'}} };
+    });
+    headerRow.height = 22;
+
+    let running = 0;
+    let totalIn = 0, totalOut = 0;
+    let rowIndex = 2;
+
+    for(let i=0;i<list.length;i++){
+      const e = list[i];
+      const inAmt = e.type === 'in' ? e.amount : null;
+      const outAmt = e.type === 'out' ? e.amount : null;
+      running += (e.type === 'in' ? e.amount : -e.amount);
+      if(e.type==='in') totalIn += e.amount; else totalOut += e.amount;
+
+      const d = new Date(e.date + 'T00:00:00');
+      const row = ws.addRow({
+        stt: i+1,
+        date: isNaN(d) ? e.date : d,
+        type: e.type === 'in' ? 'Vào MKT team' : 'Chi',
+        note: e.note || '',
+        category: e.category || '',
+        in: inAmt,
+        out: outAmt,
+        balance: running,
+        attach: ''
+      });
+      row.getCell('date').numFmt = 'dd/mm/yyyy';
+      row.getCell('in').numFmt = '#,##0';
+      row.getCell('out').numFmt = '#,##0';
+      row.getCell('balance').numFmt = '#,##0';
+      row.getCell('type').font = { color: { argb: e.type==='in' ? 'FF1F6F5C' : 'FFA63A2E' }, bold:true };
+      if(e.type==='in'){ row.getCell('in').font = {color:{argb:'FF1F6F5C'}}; }
+      if(e.type==='out'){ row.getCell('out').font = {color:{argb:'FFA63A2E'}}; }
+      row.eachCell(c => { c.border = { bottom:{style:'hair', color:{argb:'FFDDDDDD'}} }; });
+
+      const attachCell = row.getCell('attach');
+      if(e.hasAttachment){
+        try{
+          const res = await window.storage.get(ATTACH_PREFIX + e.id, false);
+          if(res && res.value){
+            const data = JSON.parse(res.value);
+            if((data.mime||'').startsWith('image/')){
+              const base64 = data.dataUrl.split(',')[1];
+              const ext = data.mime.includes('png') ? 'png' : 'jpeg';
+              const imgId = wb.addImage({ base64, extension: ext });
+              row.height = 46;
+              ws.addImage(imgId, {
+                tl: { col: 8, row: rowIndex - 1, offset: 2 },
+                ext: { width: 60, height: 44 }
+              });
+              attachCell.value = data.name || 'Xem ảnh';
+              attachCell.font = { italic:true, size:9, color:{argb:'FF5B6478'} };
+            } else {
+              attachCell.value = '📄 ' + (data.name || 'file đính kèm');
+              attachCell.font = { italic:true, color:{argb:'FF5B6478'} };
+            }
+          } else {
+            attachCell.value = e.attachmentName || '(file không đọc được)';
+          }
+        }catch(err){
+          attachCell.value = e.attachmentName || '(file không đọc được)';
+        }
+      }
+      rowIndex++;
+    }
+
+    // Tổng cộng row
+    const totalRow = ws.addRow({
+      stt:'', date:'', type:'TỔNG CỘNG', note:'', category:'',
+      in: totalIn, out: totalOut, balance: running, attach:''
+    });
+    totalRow.eachCell(c => { c.font = { bold:true }; c.border = { top:{style:'double'} }; });
+    totalRow.getCell('in').numFmt = '#,##0';
+    totalRow.getCell('out').numFmt = '#,##0';
+    totalRow.getCell('balance').numFmt = '#,##0';
+
+    ws.getColumn('note').alignment = { wrapText:true, vertical:'middle' };
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const today = new Date().toISOString().slice(0,10);
+    a.href = url;
+    a.download = `So-quy-MKT-Team-${today}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('✓ Đã xuất file Excel');
+  }catch(err){
+    showToast('⚠ Xuất Excel thất bại, thử lại');
+    console.error(err);
+  }finally{
+    btn.disabled = false;
+    btn.textContent = '⇩ Xuất Excel';
+  }
+}
 
 loadEntries();
 </script>
