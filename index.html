@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sổ Quỹ · MKT Team</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Text:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#E7E4DA;
+    --paper-deep:#DAD6C9;
+    --card:#FFFDF8;
+    --ink:#1C2541;
+    --ink-soft:#5B6478;
+    --line:#C9C4B4;
+    --green:#1F6F5C;
+    --green-soft:#E4EFEA;
+    --red:#A63A2E;
+    --red-soft:#F4E6E2;
+    --amber:#C07C1F;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(0,0,0,0.035) 1px, transparent 0);
+    background-size:14px 14px;
+    color:var(--ink);
+    font-family:'IBM Plex Mono', monospace;
+    min-height:100vh;
+    padding:28px 14px 60px;
+  }
+  .wrap{max-width:640px;margin:0 auto;}
+
+  /* ---- Header stamp ---- */
+  .stamp{
+    background:var(--card);
+    border:1.5px solid var(--ink);
+    border-radius:4px;
+    box-shadow:0 3px 0 var(--paper-deep);
+    padding:22px 22px 0;
+    position:relative;
+  }
+  .stamp-top{
+    display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+    padding-bottom:14px;
+  }
+  .stamp-title{
+    font-family:'Big Shoulders Text',sans-serif;
+    font-weight:800;
+    font-size:22px;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    line-height:1.1;
+  }
+  .stamp-title span{display:block;font-size:12px;font-weight:600;letter-spacing:0.12em;color:var(--ink-soft);margin-top:2px;}
+  select#monthFilter{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;font-weight:600;
+    border:1px solid var(--ink);
+    background:var(--card);
+    color:var(--ink);
+    padding:6px 8px;border-radius:3px;
+    cursor:pointer;
+  }
+  .balance-block{text-align:center;padding:6px 0 20px;}
+  .balance-label{font-size:11px;letter-spacing:0.15em;color:var(--ink-soft);text-transform:uppercase;}
+  .balance-num{
+    font-family:'Big Shoulders Text',sans-serif;
+    font-weight:800;
+    font-size:46px;
+    letter-spacing:0.01em;
+    margin-top:2px;
+  }
+  .balance-num.neg{color:var(--red);}
+
+  .perf{
+    height:0;border-top:2px dashed var(--line);
+    margin:0 -22px;
+  }
+  .perf::before, .perf::after{
+    content:"";display:none;
+  }
+  .stat-row{
+    display:flex;
+    margin:0 -22px;
+  }
+  .stat{
+    flex:1;padding:14px 22px 16px;text-align:center;
+  }
+  .stat:first-child{border-right:1px dashed var(--line);}
+  .stat-label{font-size:10.5px;letter-spacing:0.12em;color:var(--ink-soft);text-transform:uppercase;}
+  .stat-val{font-size:17px;font-weight:700;margin-top:3px;}
+  .stat-val.in{color:var(--green);}
+  .stat-val.out{color:var(--red);}
+
+  /* ---- Add button / form ---- */
+  .add-btn{
+    display:block;width:100%;margin-top:16px;
+    background:var(--ink);color:var(--card);
+    border:none;border-radius:4px;
+    font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:13.5px;
+    letter-spacing:0.04em;
+    padding:13px;cursor:pointer;
+    text-transform:uppercase;
+  }
+  .add-btn:hover{background:#2c3555;}
+
+  .form-card{
+    background:var(--card);
+    border:1.5px solid var(--ink);
+    border-radius:4px;
+    box-shadow:0 3px 0 var(--paper-deep);
+    margin-top:16px;
+    padding:18px;
+    display:none;
+  }
+  .form-card.open{display:block;}
+  .type-toggle{display:flex;gap:8px;margin-bottom:14px;}
+  .type-toggle button{
+    flex:1;padding:10px;border-radius:4px;
+    font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:12.5px;
+    letter-spacing:0.03em;text-transform:uppercase;
+    border:1.5px solid var(--line);background:var(--card);color:var(--ink-soft);
+    cursor:pointer;
+  }
+  .type-toggle button.active[data-type="in"]{border-color:var(--green);background:var(--green-soft);color:var(--green);}
+  .type-toggle button.active[data-type="out"]{border-color:var(--red);background:var(--red-soft);color:var(--red);}
+
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:11px;letter-spacing:0.08em;color:var(--ink-soft);text-transform:uppercase;margin-bottom:5px;}
+  .field input, .field select, .field textarea{
+    width:100%;font-family:'IBM Plex Mono',monospace;font-size:14px;
+    border:1.5px solid var(--line);border-radius:3px;
+    padding:9px 10px;background:#FEFEFC;color:var(--ink);
+  }
+  .field input:focus, .field select:focus, .field textarea:focus{outline:none;border-color:var(--ink);}
+  .row2{display:flex;gap:10px;}
+  .row2 .field{flex:1;}
+  .save-btn{
+    width:100%;padding:12px;border:none;border-radius:4px;
+    background:var(--ink);color:var(--card);
+    font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:13.5px;
+    letter-spacing:0.04em;text-transform:uppercase;cursor:pointer;margin-top:4px;
+  }
+  .save-btn:hover{background:#2c3555;}
+  .cancel-btn{
+    width:100%;padding:10px;border:none;background:transparent;
+    color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;font-size:12px;
+    text-decoration:underline;cursor:pointer;margin-top:6px;
+  }
+
+  /* ---- Filter bar ---- */
+  .filter-bar{
+    display:flex;gap:8px;margin-top:22px;margin-bottom:10px;
+    flex-wrap:wrap;
+  }
+  .filter-bar input[type="text"]{
+    flex:1;min-width:120px;
+    font-family:'IBM Plex Mono',monospace;font-size:13px;
+    border:1.5px solid var(--line);border-radius:3px;
+    padding:8px 10px;background:var(--card);color:var(--ink);
+  }
+  .filter-bar input:focus{outline:none;border-color:var(--ink);}
+  .chip{
+    border:1.5px solid var(--line);background:var(--card);color:var(--ink-soft);
+    border-radius:20px;padding:7px 13px;font-size:12px;font-weight:600;
+    font-family:'IBM Plex Mono',monospace;cursor:pointer;letter-spacing:0.02em;
+  }
+  .chip.active{border-color:var(--ink);color:var(--ink);background:#EFEDE4;}
+
+  /* ---- Ledger tape ---- */
+  .tape{margin-top:6px;}
+  .entry{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:3px;
+    padding:12px 14px;
+    margin-bottom:8px;
+    display:flex;justify-content:space-between;align-items:center;gap:10px;
+    position:relative;
+  }
+  .entry-left{min-width:0;}
+  .entry-date{font-size:10.5px;color:var(--ink-soft);letter-spacing:0.05em;}
+  .entry-note{font-size:13.5px;font-weight:600;margin-top:2px;word-break:break-word;}
+  .entry-cat{
+    display:inline-block;margin-top:5px;font-size:10px;letter-spacing:0.04em;
+    color:var(--ink-soft);border:1px dashed var(--line);border-radius:10px;
+    padding:2px 8px;text-transform:uppercase;
+  }
+  .entry-right{text-align:right;flex-shrink:0;}
+  .entry-amt{font-size:15px;font-weight:700;}
+  .entry-amt.in{color:var(--green);}
+  .entry-amt.out{color:var(--red);}
+  .del-btn{
+    display:block;margin-top:6px;background:none;border:none;
+    color:var(--ink-soft);font-size:10.5px;text-decoration:underline;
+    cursor:pointer;font-family:'IBM Plex Mono',monospace;padding:0;
+  }
+  .del-btn:hover{color:var(--red);}
+
+  .empty{
+    text-align:center;padding:40px 20px;color:var(--ink-soft);font-size:13px;
+    border:1.5px dashed var(--line);border-radius:4px;margin-top:6px;
+  }
+
+  .footer-note{
+    text-align:center;margin-top:22px;font-size:10.5px;color:var(--ink-soft);
+    letter-spacing:0.03em;
+  }
+
+  .toast{
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    background:var(--ink);color:var(--card);padding:10px 18px;border-radius:4px;
+    font-size:12.5px;font-family:'IBM Plex Mono',monospace;
+    opacity:0;transition:opacity 0.25s;pointer-events:none;z-index:50;
+  }
+  .toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="stamp">
+    <div class="stamp-top">
+      <div class="stamp-title">Sổ Quỹ<span>Tiền vào · Tiền chi · MKT Team</span></div>
+      <select id="monthFilter"></select>
+    </div>
+    <div class="balance-block">
+      <div class="balance-label">Số dư hiện tại</div>
+      <div class="balance-num" id="balanceNum">0 đ</div>
+    </div>
+    <div class="perf"></div>
+    <div class="stat-row">
+      <div class="stat">
+        <div class="stat-label">Tổng vào MKT team</div>
+        <div class="stat-val in" id="totalIn">0 đ</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Tổng chi</div>
+        <div class="stat-val out" id="totalOut">0 đ</div>
+      </div>
+    </div>
+  </div>
+
+  <button class="add-btn" id="toggleFormBtn">+ Thêm giao dịch</button>
+
+  <div class="form-card" id="formCard">
+    <div class="type-toggle">
+      <button data-type="in" class="active" type="button">Vào MKT team</button>
+      <button data-type="out" type="button">Chi</button>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>Ngày</label>
+        <input type="date" id="f_date">
+      </div>
+      <div class="field">
+        <label>Số tiền (đ)</label>
+        <input type="number" id="f_amount" placeholder="0" min="0" step="1000">
+      </div>
+    </div>
+    <div class="field">
+      <label>Nội dung</label>
+      <input type="text" id="f_note" placeholder="VD: MKT team chuyển quỹ tháng 8 / Ads Facebook CNC...">
+    </div>
+    <div class="field" id="catField">
+      <label>Danh mục (nếu là Chi)</label>
+      <select id="f_cat">
+        <option value="">— Không chọn —</option>
+        <option>Ads Facebook</option>
+        <option>Ads TikTok</option>
+        <option>Thiết kế / Content</option>
+        <option>Nhân sự / Freelance</option>
+        <option>Công cụ / Phần mềm</option>
+        <option>Khác</option>
+      </select>
+    </div>
+    <button class="save-btn" id="saveBtn">Lưu giao dịch</button>
+    <button class="cancel-btn" id="cancelBtn">Hủy</button>
+  </div>
+
+  <div class="filter-bar">
+    <input type="text" id="searchBox" placeholder="Tìm theo nội dung...">
+    <button class="chip active" data-filter="all">Tất cả</button>
+    <button class="chip" data-filter="in">Vào</button>
+    <button class="chip" data-filter="out">Chi</button>
+  </div>
+
+  <div class="tape" id="tape"></div>
+
+  <div class="footer-note">Dữ liệu được lưu riêng cho bạn, tự động cập nhật mỗi lần thêm giao dịch.</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'mkt-ledger-entries';
+let entries = [];
+let currentType = 'in';
+let currentFilter = 'all';
+let currentMonth = 'all';
+
+const $ = (id) => document.getElementById(id);
+
+function fmt(n){
+  return (n<0?'-':'') + Math.abs(Math.round(n)).toLocaleString('vi-VN') + ' đ';
+}
+function todayStr(){
+  const d = new Date();
+  return d.toISOString().slice(0,10);
+}
+function showToast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 1800);
+}
+
+const SEED_ENTRIES = [
+  { id:'seed01', date:'2026-06-01', type:'in',  amount:5000000,  note:'Nhận ngân sách quảng cáo tháng 6', category:'' },
+  { id:'seed02', date:'2026-06-01', type:'out', amount:7464564,  note:'Chi quảng cáo tháng 6', category:'Ads Facebook' },
+  { id:'seed03', date:'2026-07-01', type:'out', amount:8500000,  note:'Chi phí acc tiktok', category:'Ads TikTok' },
+  { id:'seed04', date:'2026-07-01', type:'in',  amount:10000000, note:'Nhận ngân sách tháng 7', category:'' },
+  { id:'seed05', date:'2026-07-01', type:'out', amount:3140000,  note:'Chi lương UGC 3.140.000đ', category:'Nhân sự / Freelance' },
+  { id:'seed06', date:'2026-07-01', type:'in',  amount:15000000, note:'Nhận ngân sách thêm 15 tr', category:'' },
+  { id:'seed07', date:'2026-07-01', type:'out', amount:9567563,  note:'Chi phí acc fb tháng 7 (tính đến 28)', category:'Ads Facebook' },
+  { id:'seed08', date:'2026-07-01', type:'out', amount:3300000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok' },
+  { id:'seed09', date:'2026-07-01', type:'out', amount:1298000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok' },
+  { id:'seed10', date:'2026-07-01', type:'out', amount:900000,   note:'Chi phí seeding tiktok (30k/bài x 30 bài)', category:'Nhân sự / Freelance' }
+];
+
+async function loadEntries(){
+  $('tape').innerHTML = '<div class="empty">Đang tải dữ liệu...</div>';
+  try{
+    const res = await window.storage.get(STORAGE_KEY, false);
+    entries = res && res.value ? JSON.parse(res.value) : [];
+  }catch(e){
+    entries = [];
+  }
+  if(entries.length === 0){
+    entries = SEED_ENTRIES.slice();
+    await saveEntries();
+    showToast('✓ Đã nạp dữ liệu từ file Vận Hành và Chi Phí');
+  }
+  render();
+}
+
+async function saveEntries(){
+  try{
+    const result = await window.storage.set(STORAGE_KEY, JSON.stringify(entries), false);
+    if(!result){ showToast('⚠ Không lưu được, thử lại'); }
+  }catch(e){
+    showToast('⚠ Lỗi khi lưu dữ liệu');
+  }
+}
+
+function monthKey(dateStr){
+  return dateStr ? dateStr.slice(0,7) : '';
+}
+
+function populateMonthFilter(){
+  const months = Array.from(new Set(entries.map(e=>monthKey(e.date)))).filter(Boolean).sort().reverse();
+  const sel = $('monthFilter');
+  const prev = sel.value || 'all';
+  sel.innerHTML = '<option value="all">Tất cả tháng</option>' +
+    months.map(m=>{
+      const [y,mo] = m.split('-');
+      return `<option value="${m}">Tháng ${mo}/${y}</option>`;
+    }).join('');
+  sel.value = months.includes(prev) ? prev : 'all';
+  currentMonth = sel.value;
+}
+
+function render(){
+  populateMonthFilter();
+
+  // totals always over ALL entries (overall balance), not filtered
+  const totalIn = entries.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0);
+  const totalOut = entries.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
+  const balance = totalIn - totalOut;
+
+  $('totalIn').textContent = fmt(totalIn);
+  $('totalOut').textContent = fmt(totalOut);
+  const balEl = $('balanceNum');
+  balEl.textContent = fmt(balance);
+  balEl.classList.toggle('neg', balance < 0);
+
+  // filtered list for display
+  const search = $('searchBox').value.trim().toLowerCase();
+  let list = entries.slice().sort((a,b)=> (b.date+b.id).localeCompare(a.date+a.id));
+
+  if(currentMonth !== 'all'){
+    list = list.filter(e => monthKey(e.date) === currentMonth);
+  }
+  if(currentFilter !== 'all'){
+    list = list.filter(e => e.type === currentFilter);
+  }
+  if(search){
+    list = list.filter(e => (e.note||'').toLowerCase().includes(search) || (e.category||'').toLowerCase().includes(search));
+  }
+
+  const tape = $('tape');
+  if(list.length === 0){
+    tape.innerHTML = '<div class="empty">Chưa có giao dịch nào khớp bộ lọc.<br>Bấm "+ Thêm giao dịch" để bắt đầu.</div>';
+    return;
+  }
+
+  tape.innerHTML = list.map(e => {
+    const d = new Date(e.date + 'T00:00:00');
+    const dateLabel = isNaN(d) ? e.date : d.toLocaleDateString('vi-VN', {day:'2-digit',month:'2-digit',year:'numeric'});
+    return `
+      <div class="entry">
+        <div class="entry-left">
+          <div class="entry-date">${dateLabel}${e.type==='in' ? ' · Vào MKT team' : ' · Chi'}</div>
+          <div class="entry-note">${escapeHtml(e.note || '(không có nội dung)')}</div>
+          ${e.category ? `<span class="entry-cat">${escapeHtml(e.category)}</span>` : ''}
+          <button class="del-btn" data-id="${e.id}">Xóa</button>
+        </div>
+        <div class="entry-right">
+          <div class="entry-amt ${e.type}">${e.type==='in' ? '+' : '-'}${fmt(e.amount)}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  tape.querySelectorAll('.del-btn').forEach(btn=>{
+    btn.addEventListener('click', () => deleteEntry(btn.dataset.id));
+  });
+}
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+async function deleteEntry(id){
+  if(!confirm('Xóa giao dịch này?')) return;
+  entries = entries.filter(e => e.id !== id);
+  await saveEntries();
+  render();
+  showToast('Đã xóa giao dịch');
+}
+
+// --- form interactions ---
+$('toggleFormBtn').addEventListener('click', () => {
+  $('f_date').value = todayStr();
+  $('formCard').classList.add('open');
+  $('toggleFormBtn').style.display = 'none';
+});
+$('cancelBtn').addEventListener('click', () => {
+  $('formCard').classList.remove('open');
+  $('toggleFormBtn').style.display = 'block';
+  $('f_amount').value = '';
+  $('f_note').value = '';
+  $('f_cat').value = '';
+});
+
+document.querySelectorAll('.type-toggle button').forEach(btn=>{
+  btn.addEventListener('click', () => {
+    currentType = btn.dataset.type;
+    document.querySelectorAll('.type-toggle button').forEach(b=>b.classList.toggle('active', b===btn));
+  });
+});
+
+$('saveBtn').addEventListener('click', async () => {
+  const date = $('f_date').value || todayStr();
+  const amount = parseFloat($('f_amount').value);
+  const note = $('f_note').value.trim();
+  const category = currentType === 'out' ? $('f_cat').value : '';
+
+  if(!amount || amount <= 0){
+    showToast('⚠ Nhập số tiền hợp lệ');
+    return;
+  }
+  if(!note){
+    showToast('⚠ Nhập nội dung giao dịch');
+    return;
+  }
+
+  entries.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    date, type: currentType, amount, note, category
+  });
+  await saveEntries();
+  render();
+  showToast(currentType === 'in' ? '✓ Đã thêm tiền vào MKT team' : '✓ Đã ghi nhận chi phí');
+
+  $('formCard').classList.remove('open');
+  $('toggleFormBtn').style.display = 'block';
+  $('f_amount').value = '';
+  $('f_note').value = '';
+  $('f_cat').value = '';
+});
+
+$('monthFilter').addEventListener('change', (e) => {
+  currentMonth = e.target.value;
+  render();
+});
+$('searchBox').addEventListener('input', render);
+document.querySelectorAll('.chip').forEach(chip=>{
+  chip.addEventListener('click', () => {
+    currentFilter = chip.dataset.filter;
+    document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active', c===chip));
+    render();
+  });
+});
+
+loadEntries();
+</script>
+</body>
+</html>
