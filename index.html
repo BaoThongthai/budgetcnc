@@ -7,6 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Text:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<!-- Firebase (Firestore) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   :root{
     --paper:#E7E4DA;
@@ -305,7 +308,7 @@
     <div class="field">
       <label>File đính kèm (hóa đơn / biên nhận — nếu có)</label>
       <input type="file" id="f_attach" accept="image/*,.pdf">
-      <div class="field-hint">Ảnh hoặc PDF, nên dưới ~1.5MB để tránh đầy dung lượng lưu trữ.</div>
+      <div class="field-hint">Ảnh hoặc PDF, tối đa ~700KB (giới hạn dung lượng của mỗi giao dịch trên Firestore).</div>
       <div class="attach-preview" id="attachPreview" style="display:none;"></div>
     </div>
     <button class="save-btn" id="saveBtn">Lưu giao dịch</button>
@@ -321,19 +324,31 @@
 
   <div class="tape" id="tape"></div>
 
-  <div class="footer-note">Dữ liệu và file đính kèm được lưu riêng cho bạn, tự động cập nhật mỗi lần thêm giao dịch.</div>
+  <div class="footer-note">Dữ liệu và file đính kèm được lưu trên Firebase Firestore, đồng bộ realtime cho cả team.</div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
-const STORAGE_KEY = 'mkt-ledger-entries';
-const ATTACH_PREFIX = 'mkt-ledger-attach:';
+// ==== CẤU HÌNH FIREBASE DỰ ÁN mkt-cnc-budget ====
+const firebaseConfig = {
+  apiKey: "AIzaSyAxrH8iVXVRK3dN-UuuR73IeqY8UE2mYwk",
+  authDomain: "mkt-cnc-budget.firebaseapp.com",
+  projectId: "mkt-cnc-budget",
+  storageBucket: "mkt-cnc-budget.firebasestorage.app",
+  messagingSenderId: "107534212428",
+  appId: "1:107534212428:web:6c0b8b347c4698635a43e9"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const col = db.collection('mkt_ledger_entries');
+
 let entries = [];
 let currentType = 'in';
 let currentFilter = 'all';
 let currentMonth = 'all';
 let pendingAttachment = null; // { name, mime, dataUrl } staged before save
+const MAX_ATTACH_BYTES = 700 * 1024; // ~700KB raw file, để cả tài liệu vẫn dưới giới hạn 1MB của Firestore
 
 const $ = (id) => document.getElementById(id);
 
@@ -367,26 +382,24 @@ const SEED_ENTRIES = [
 async function loadEntries(){
   $('tape').innerHTML = '<div class="empty">Đang tải dữ liệu...</div>';
   try{
-    const res = await window.storage.get(STORAGE_KEY, false);
-    entries = res && res.value ? JSON.parse(res.value) : [];
+    const snap = await col.get();
+    if (snap.empty){
+      const batch = db.batch();
+      SEED_ENTRIES.forEach(e => batch.set(col.doc(e.id), e));
+      await batch.commit();
+      showToast('✓ Đã nạp dữ liệu mẫu ban đầu');
+    }
   }catch(e){
-    entries = [];
+    showToast('⚠ Lỗi kết nối Firestore: ' + e.message);
   }
-  if(entries.length === 0){
-    entries = SEED_ENTRIES.slice();
-    await saveEntries();
-    showToast('✓ Đã nạp dữ liệu từ file Vận Hành và Chi Phí');
-  }
-  render();
-}
 
-async function saveEntries(){
-  try{
-    const result = await window.storage.set(STORAGE_KEY, JSON.stringify(entries), false);
-    if(!result){ showToast('⚠ Không lưu được, thử lại'); }
-  }catch(e){
-    showToast('⚠ Lỗi khi lưu dữ liệu');
-  }
+  // Lắng nghe realtime — mọi thay đổi (thêm/xoá) từ bất kỳ ai cũng tự cập nhật
+  col.onSnapshot(snap => {
+    entries = snap.docs.map(d => d.data());
+    render();
+  }, err => {
+    $('tape').innerHTML = `<div class="empty">⚠ Lỗi tải dữ liệu: ${err.message}</div>`;
+  });
 }
 
 function monthKey(dateStr){
@@ -474,22 +487,22 @@ function escapeHtml(str){
 
 async function deleteEntry(id){
   if(!confirm('Xóa giao dịch này? File đính kèm (nếu có) cũng sẽ bị xóa.')) return;
-  entries = entries.filter(e => e.id !== id);
-  await saveEntries();
-  try{ await window.storage.delete(ATTACH_PREFIX + id, false); }catch(e){}
-  render();
-  showToast('Đã xóa giao dịch');
+  try{
+    await col.doc(id).delete();
+    showToast('Đã xóa giao dịch');
+  }catch(e){
+    showToast('⚠ Không xoá được, thử lại');
+  }
 }
 
-async function viewAttachment(id){
+function viewAttachment(id){
+  const entry = entries.find(e => e.id === id);
+  if(!entry || !entry.attachmentData){ showToast('Không tìm thấy file đính kèm'); return; }
   try{
-    const res = await window.storage.get(ATTACH_PREFIX + id, false);
-    if(!res || !res.value){ showToast('Không tìm thấy file đính kèm'); return; }
-    const data = JSON.parse(res.value);
-    const byteChars = atob(data.dataUrl.split(',')[1]);
+    const byteChars = atob(entry.attachmentData.split(',')[1]);
     const bytes = new Uint8Array(byteChars.length);
     for(let i=0;i<byteChars.length;i++){ bytes[i] = byteChars.charCodeAt(i); }
-    const blob = new Blob([bytes], {type:data.mime});
+    const blob = new Blob([bytes], {type: entry.attachmentMime || 'application/octet-stream'});
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank');
   }catch(e){
@@ -526,8 +539,8 @@ document.querySelectorAll('.type-toggle button').forEach(btn=>{
 $('f_attach').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if(!file){ pendingAttachment = null; $('attachPreview').style.display='none'; return; }
-  if(file.size > 4.5 * 1024 * 1024){
-    showToast('⚠ File quá lớn (giới hạn ~4.5MB), chọn file nhỏ hơn');
+  if(file.size > MAX_ATTACH_BYTES){
+    showToast('⚠ File quá lớn (giới hạn ~700KB), chọn file nhỏ hơn');
     e.target.value = '';
     return;
   }
@@ -568,24 +581,18 @@ $('saveBtn').addEventListener('click', async () => {
   const newEntry = {
     id, date, type: currentType, amount, note, category,
     hasAttachment: !!pendingAttachment,
-    attachmentName: pendingAttachment ? pendingAttachment.name : ''
+    attachmentName: pendingAttachment ? pendingAttachment.name : '',
+    attachmentMime: pendingAttachment ? pendingAttachment.mime : '',
+    attachmentData: pendingAttachment ? pendingAttachment.dataUrl : ''
   };
 
-  if(pendingAttachment){
-    try{
-      const ok = await window.storage.set(ATTACH_PREFIX + id, JSON.stringify(pendingAttachment), false);
-      if(!ok){ showToast('⚠ Không lưu được file đính kèm, giao dịch vẫn được lưu'); newEntry.hasAttachment=false; }
-    }catch(e){
-      showToast('⚠ Lỗi lưu file đính kèm, giao dịch vẫn được lưu');
-      newEntry.hasAttachment = false;
-    }
+  try{
+    await col.doc(id).set(newEntry);
+    showToast(currentType === 'in' ? '✓ Đã thêm tiền vào MKT team' : '✓ Đã ghi nhận chi phí');
+    resetForm();
+  }catch(e){
+    showToast('⚠ Lỗi khi lưu giao dịch: ' + e.message);
   }
-
-  entries.push(newEntry);
-  await saveEntries();
-  render();
-  showToast(currentType === 'in' ? '✓ Đã thêm tiền vào MKT team' : '✓ Đã ghi nhận chi phí');
-  resetForm();
 });
 
 $('monthFilter').addEventListener('change', (e) => {
@@ -670,28 +677,22 @@ async function exportExcel(){
       row.eachCell(c => { c.border = { bottom:{style:'hair', color:{argb:'FFDDDDDD'}} }; });
 
       const attachCell = row.getCell('attach');
-      if(e.hasAttachment){
+      if(e.hasAttachment && e.attachmentData){
         try{
-          const res = await window.storage.get(ATTACH_PREFIX + e.id, false);
-          if(res && res.value){
-            const data = JSON.parse(res.value);
-            if((data.mime||'').startsWith('image/')){
-              const base64 = data.dataUrl.split(',')[1];
-              const ext = data.mime.includes('png') ? 'png' : 'jpeg';
-              const imgId = wb.addImage({ base64, extension: ext });
-              row.height = 46;
-              ws.addImage(imgId, {
-                tl: { col: 8, row: rowIndex - 1, offset: 2 },
-                ext: { width: 60, height: 44 }
-              });
-              attachCell.value = data.name || 'Xem ảnh';
-              attachCell.font = { italic:true, size:9, color:{argb:'FF5B6478'} };
-            } else {
-              attachCell.value = '📄 ' + (data.name || 'file đính kèm');
-              attachCell.font = { italic:true, color:{argb:'FF5B6478'} };
-            }
+          if((e.attachmentMime||'').startsWith('image/')){
+            const base64 = e.attachmentData.split(',')[1];
+            const ext = e.attachmentMime.includes('png') ? 'png' : 'jpeg';
+            const imgId = wb.addImage({ base64, extension: ext });
+            row.height = 46;
+            ws.addImage(imgId, {
+              tl: { col: 8, row: rowIndex - 1, offset: 2 },
+              ext: { width: 60, height: 44 }
+            });
+            attachCell.value = e.attachmentName || 'Xem ảnh';
+            attachCell.font = { italic:true, size:9, color:{argb:'FF5B6478'} };
           } else {
-            attachCell.value = e.attachmentName || '(file không đọc được)';
+            attachCell.value = '📄 ' + (e.attachmentName || 'file đính kèm');
+            attachCell.font = { italic:true, color:{argb:'FF5B6478'} };
           }
         }catch(err){
           attachCell.value = e.attachmentName || '(file không đọc được)';
