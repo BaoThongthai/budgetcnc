@@ -217,12 +217,14 @@
   .entry-amt{font-size:15px;font-weight:700;}
   .entry-amt.in{color:var(--green);}
   .entry-amt.out{color:var(--red);}
-  .del-btn{
-    display:block;margin-top:6px;background:none;border:none;
+  .entry-actions{display:flex;gap:12px;margin-top:6px;}
+  .del-btn, .edit-btn{
+    background:none;border:none;
     color:var(--ink-soft);font-size:10.5px;text-decoration:underline;
     cursor:pointer;font-family:'IBM Plex Mono',monospace;padding:0;
   }
   .del-btn:hover{color:var(--red);}
+  .edit-btn:hover{color:var(--green);}
 
   .empty{
     text-align:center;padding:40px 20px;color:var(--ink-soft);font-size:13px;
@@ -281,13 +283,18 @@
     </div>
     <div class="row2">
       <div class="field">
-        <label>Ngày</label>
+        <label>Ngày nhập liệu</label>
         <input type="date" id="f_date">
       </div>
       <div class="field">
-        <label>Số tiền (đ)</label>
-        <input type="number" id="f_amount" placeholder="0" min="0" step="1000">
+        <label>Ngày thực thi</label>
+        <input type="date" id="f_execution_date">
+        <div class="field-hint">Tháng báo cáo sẽ được xác định theo ngày này.</div>
       </div>
+    </div>
+    <div class="field">
+      <label>Số tiền (đ)</label>
+      <input type="number" id="f_amount" placeholder="0" min="0" step="1000">
     </div>
     <div class="field">
       <label>Nội dung</label>
@@ -348,6 +355,8 @@ let currentType = 'in';
 let currentFilter = 'all';
 let currentMonth = 'all';
 let pendingAttachment = null; // { name, mime, dataUrl } staged before save
+let editingId = null;
+let keepExistingAttachment = false;
 const MAX_ATTACH_BYTES = 700 * 1024; // ~700KB raw file, để cả tài liệu vẫn dưới giới hạn 1MB của Firestore
 
 const $ = (id) => document.getElementById(id);
@@ -367,16 +376,16 @@ function showToast(msg){
 }
 
 const SEED_ENTRIES = [
-  { id:'seed01', date:'2026-06-01', type:'in',  amount:5000000,  note:'Nhận ngân sách quảng cáo tháng 6', category:'', hasAttachment:false },
-  { id:'seed02', date:'2026-06-01', type:'out', amount:7464564,  note:'Chi quảng cáo tháng 6', category:'Ads Facebook', hasAttachment:false },
-  { id:'seed03', date:'2026-07-01', type:'out', amount:8500000,  note:'Chi phí acc tiktok', category:'Ads TikTok', hasAttachment:false },
-  { id:'seed04', date:'2026-07-01', type:'in',  amount:10000000, note:'Nhận ngân sách tháng 7', category:'', hasAttachment:false },
-  { id:'seed05', date:'2026-07-01', type:'out', amount:3140000,  note:'Chi lương UGC 3.140.000đ', category:'Nhân sự / Freelance', hasAttachment:false },
-  { id:'seed06', date:'2026-07-01', type:'in',  amount:15000000, note:'Nhận ngân sách thêm 15 tr', category:'', hasAttachment:false },
-  { id:'seed07', date:'2026-07-01', type:'out', amount:9567563,  note:'Chi phí acc fb tháng 7 (tính đến 28)', category:'Ads Facebook', hasAttachment:false },
-  { id:'seed08', date:'2026-07-01', type:'out', amount:3300000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok', hasAttachment:false },
-  { id:'seed09', date:'2026-07-01', type:'out', amount:1298000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok', hasAttachment:false },
-  { id:'seed10', date:'2026-07-01', type:'out', amount:900000,   note:'Chi phí seeding tiktok (30k/bài x 30 bài)', category:'Nhân sự / Freelance', hasAttachment:false }
+  { id:'seed01', date:'2026-06-01', executionDate:'2026-06-01', type:'in',  amount:5000000,  note:'Nhận ngân sách quảng cáo tháng 6', category:'', hasAttachment:false },
+  { id:'seed02', date:'2026-06-01', executionDate:'2026-06-01', type:'out', amount:7464564,  note:'Chi quảng cáo tháng 6', category:'Ads Facebook', hasAttachment:false },
+  { id:'seed03', date:'2026-07-01', executionDate:'2026-07-01', type:'out', amount:8500000,  note:'Chi phí acc tiktok', category:'Ads TikTok', hasAttachment:false },
+  { id:'seed04', date:'2026-07-01', executionDate:'2026-07-01', type:'in',  amount:10000000, note:'Nhận ngân sách tháng 7', category:'', hasAttachment:false },
+  { id:'seed05', date:'2026-07-01', executionDate:'2026-07-01', type:'out', amount:3140000,  note:'Chi lương UGC 3.140.000đ', category:'Nhân sự / Freelance', hasAttachment:false },
+  { id:'seed06', date:'2026-07-01', executionDate:'2026-07-01', type:'in',  amount:15000000, note:'Nhận ngân sách thêm 15 tr', category:'', hasAttachment:false },
+  { id:'seed07', date:'2026-07-01', executionDate:'2026-07-01', type:'out', amount:9567563,  note:'Chi phí acc fb tháng 7 (tính đến 28)', category:'Ads Facebook', hasAttachment:false },
+  { id:'seed08', date:'2026-07-01', executionDate:'2026-07-01', type:'out', amount:3300000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok', hasAttachment:false },
+  { id:'seed09', date:'2026-07-01', executionDate:'2026-07-01', type:'out', amount:1298000,  note:'Chi phí ads tiktok ads', category:'Ads TikTok', hasAttachment:false },
+  { id:'seed10', date:'2026-07-01', executionDate:'2026-07-01', type:'out', amount:900000,   note:'Chi phí seeding tiktok (30k/bài x 30 bài)', category:'Nhân sự / Freelance', hasAttachment:false }
 ];
 
 async function loadEntries(){
@@ -402,12 +411,18 @@ async function loadEntries(){
   });
 }
 
-function monthKey(dateStr){
+function effectiveDate(entry){
+  // Dữ liệu cũ chưa có executionDate vẫn dùng date để không bị mất khỏi báo cáo.
+  return entry.executionDate || entry.date || '';
+}
+
+function monthKey(entry){
+  const dateStr = effectiveDate(entry);
   return dateStr ? dateStr.slice(0,7) : '';
 }
 
 function populateMonthFilter(){
-  const months = Array.from(new Set(entries.map(e=>monthKey(e.date)))).filter(Boolean).sort().reverse();
+  const months = Array.from(new Set(entries.map(e=>monthKey(e)))).filter(Boolean).sort().reverse();
   const sel = $('monthFilter');
   const prev = sel.value || 'all';
   sel.innerHTML = '<option value="all">Tất cả tháng</option>' +
@@ -422,8 +437,11 @@ function populateMonthFilter(){
 function render(){
   populateMonthFilter();
 
-  const totalIn = entries.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0);
-  const totalOut = entries.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
+  const summaryEntries = currentMonth === 'all'
+    ? entries
+    : entries.filter(e => monthKey(e) === currentMonth);
+  const totalIn = summaryEntries.filter(e=>e.type==='in').reduce((s,e)=>s+e.amount,0);
+  const totalOut = summaryEntries.filter(e=>e.type==='out').reduce((s,e)=>s+e.amount,0);
   const balance = totalIn - totalOut;
 
   $('totalIn').textContent = fmt(totalIn);
@@ -433,10 +451,10 @@ function render(){
   balEl.classList.toggle('neg', balance < 0);
 
   const search = $('searchBox').value.trim().toLowerCase();
-  let list = entries.slice().sort((a,b)=> (b.date+b.id).localeCompare(a.date+a.id));
+  let list = entries.slice().sort((a,b)=> (effectiveDate(b)+b.id).localeCompare(effectiveDate(a)+a.id));
 
   if(currentMonth !== 'all'){
-    list = list.filter(e => monthKey(e.date) === currentMonth);
+    list = list.filter(e => monthKey(e) === currentMonth);
   }
   if(currentFilter !== 'all'){
     list = list.filter(e => e.type === currentFilter);
@@ -452,18 +470,25 @@ function render(){
   }
 
   tape.innerHTML = list.map(e => {
-    const d = new Date(e.date + 'T00:00:00');
-    const dateLabel = isNaN(d) ? e.date : d.toLocaleDateString('vi-VN', {day:'2-digit',month:'2-digit',year:'numeric'});
+    const executionDate = effectiveDate(e);
+    const d = new Date(executionDate + 'T00:00:00');
+    const dateLabel = isNaN(d) ? executionDate : d.toLocaleDateString('vi-VN', {day:'2-digit',month:'2-digit',year:'numeric'});
+    const inputD = new Date((e.date || '') + 'T00:00:00');
+    const inputDateLabel = !e.date || isNaN(inputD) ? '' : inputD.toLocaleDateString('vi-VN', {day:'2-digit',month:'2-digit',year:'numeric'});
+    const inputDateInfo = inputDateLabel && e.date !== executionDate ? ` · Nhập ${inputDateLabel}` : '';
     return `
       <div class="entry">
         <div class="entry-left">
-          <div class="entry-date">${dateLabel}${e.type==='in' ? ' · Vào MKT team' : ' · Chi'}</div>
+          <div class="entry-date">Thực thi ${dateLabel}${inputDateInfo}${e.type==='in' ? ' · Vào MKT team' : ' · Chi'}</div>
           <div class="entry-note">${escapeHtml(e.note || '(không có nội dung)')}</div>
           <div class="entry-tags">
             ${e.category ? `<span class="entry-cat">${escapeHtml(e.category)}</span>` : ''}
             ${e.hasAttachment ? `<button class="entry-attach" data-id="${e.id}" data-view="1">📎 ${escapeHtml(e.attachmentName||'File')}</button>` : ''}
           </div>
-          <button class="del-btn" data-id="${e.id}" data-del="1">Xóa</button>
+          <div class="entry-actions">
+            <button class="del-btn" data-id="${e.id}" data-del="1">Xóa</button>
+            <button class="edit-btn" data-id="${e.id}" data-edit="1">Sửa</button>
+          </div>
         </div>
         <div class="entry-right">
           <div class="entry-amt ${e.type}">${e.type==='in' ? '+' : '-'}${fmt(e.amount)}</div>
@@ -474,6 +499,9 @@ function render(){
   tape.querySelectorAll('[data-del="1"]').forEach(btn=>{
     btn.addEventListener('click', () => deleteEntry(btn.dataset.id));
   });
+  tape.querySelectorAll('[data-edit="1"]').forEach(btn=>{
+    btn.addEventListener('click', () => editEntry(btn.dataset.id));
+  });
   tape.querySelectorAll('[data-view="1"]').forEach(btn=>{
     btn.addEventListener('click', () => viewAttachment(btn.dataset.id));
   });
@@ -483,6 +511,47 @@ function escapeHtml(str){
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;
+}
+
+function editEntry(id){
+  const entry = entries.find(e => e.id === id);
+  if(!entry){ showToast('Không tìm thấy giao dịch'); return; }
+
+  editingId = id;
+  currentType = entry.type || 'in';
+  pendingAttachment = null;
+  keepExistingAttachment = !!(entry.hasAttachment && entry.attachmentData);
+
+  $('f_date').value = entry.date || todayStr();
+  $('f_execution_date').value = entry.executionDate || entry.date || todayStr();
+  $('f_amount').value = entry.amount || '';
+  $('f_note').value = entry.note || '';
+  $('f_cat').value = entry.category || '';
+  $('f_attach').value = '';
+
+  document.querySelectorAll('.type-toggle button').forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.type === currentType);
+  });
+
+  const prev = $('attachPreview');
+  if(keepExistingAttachment){
+    prev.style.display = 'flex';
+    prev.innerHTML = `📎 <span>${escapeHtml(entry.attachmentName || 'File hiện tại')}</span> <button type="button" id="removeAttachBtn">Bỏ file</button>`;
+    $('removeAttachBtn').addEventListener('click', () => {
+      keepExistingAttachment = false;
+      prev.style.display = 'none';
+      prev.innerHTML = '';
+    });
+  }else{
+    prev.style.display = 'none';
+    prev.innerHTML = '';
+  }
+
+  $('saveBtn').textContent = 'Cập nhật giao dịch';
+  $('cancelBtn').textContent = 'Hủy chỉnh sửa';
+  $('formCard').classList.add('open');
+  $('toggleFormBtn').style.display = 'none';
+  $('formCard').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 async function deleteEntry(id){
@@ -512,18 +581,34 @@ function viewAttachment(id){
 
 // --- form interactions ---
 $('toggleFormBtn').addEventListener('click', () => {
+  editingId = null;
+  keepExistingAttachment = false;
+  pendingAttachment = null;
+  currentType = 'in';
+  document.querySelectorAll('.type-toggle button').forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.type === currentType);
+  });
   $('f_date').value = todayStr();
+  $('f_execution_date').value = todayStr();
+  $('saveBtn').textContent = 'Lưu giao dịch';
+  $('cancelBtn').textContent = 'Hủy';
   $('formCard').classList.add('open');
   $('toggleFormBtn').style.display = 'none';
 });
 function resetForm(){
   $('formCard').classList.remove('open');
   $('toggleFormBtn').style.display = 'block';
+  $('f_date').value = '';
+  $('f_execution_date').value = '';
   $('f_amount').value = '';
   $('f_note').value = '';
   $('f_cat').value = '';
   $('f_attach').value = '';
   pendingAttachment = null;
+  editingId = null;
+  keepExistingAttachment = false;
+  $('saveBtn').textContent = 'Lưu giao dịch';
+  $('cancelBtn').textContent = 'Hủy';
   $('attachPreview').style.display = 'none';
   $('attachPreview').innerHTML = '';
 }
@@ -538,7 +623,11 @@ document.querySelectorAll('.type-toggle button').forEach(btn=>{
 
 $('f_attach').addEventListener('change', (e) => {
   const file = e.target.files[0];
-  if(!file){ pendingAttachment = null; $('attachPreview').style.display='none'; return; }
+  if(!file){
+    pendingAttachment = null;
+    if(!keepExistingAttachment) $('attachPreview').style.display='none';
+    return;
+  }
   if(file.size > MAX_ATTACH_BYTES){
     showToast('⚠ File quá lớn (giới hạn ~700KB), chọn file nhỏ hơn');
     e.target.value = '';
@@ -546,6 +635,7 @@ $('f_attach').addEventListener('change', (e) => {
   }
   const reader = new FileReader();
   reader.onload = () => {
+    keepExistingAttachment = false;
     pendingAttachment = { name: file.name, mime: file.type || 'application/octet-stream', dataUrl: reader.result };
     const prev = $('attachPreview');
     prev.style.display = 'flex';
@@ -564,10 +654,15 @@ $('f_attach').addEventListener('change', (e) => {
 
 $('saveBtn').addEventListener('click', async () => {
   const date = $('f_date').value || todayStr();
+  const executionDate = $('f_execution_date').value;
   const amount = parseFloat($('f_amount').value);
   const note = $('f_note').value.trim();
   const category = currentType === 'out' ? $('f_cat').value : '';
 
+  if(!executionDate){
+    showToast('⚠ Chọn ngày thực thi');
+    return;
+  }
   if(!amount || amount <= 0){
     showToast('⚠ Nhập số tiền hợp lệ');
     return;
@@ -577,18 +672,43 @@ $('saveBtn').addEventListener('click', async () => {
     return;
   }
 
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
-  const newEntry = {
-    id, date, type: currentType, amount, note, category,
-    hasAttachment: !!pendingAttachment,
-    attachmentName: pendingAttachment ? pendingAttachment.name : '',
-    attachmentMime: pendingAttachment ? pendingAttachment.mime : '',
-    attachmentData: pendingAttachment ? pendingAttachment.dataUrl : ''
+  const oldEntry = editingId ? entries.find(e => e.id === editingId) : null;
+  const id = editingId || (Date.now().toString(36) + Math.random().toString(36).slice(2,6));
+
+  let attachment = {
+    hasAttachment: false,
+    attachmentName: '',
+    attachmentMime: '',
+    attachmentData: ''
+  };
+  if(pendingAttachment){
+    attachment = {
+      hasAttachment: true,
+      attachmentName: pendingAttachment.name,
+      attachmentMime: pendingAttachment.mime,
+      attachmentData: pendingAttachment.dataUrl
+    };
+  }else if(oldEntry && keepExistingAttachment){
+    attachment = {
+      hasAttachment: !!oldEntry.hasAttachment,
+      attachmentName: oldEntry.attachmentName || '',
+      attachmentMime: oldEntry.attachmentMime || '',
+      attachmentData: oldEntry.attachmentData || ''
+    };
+  }
+
+  const entryData = {
+    id, date, executionDate, type: currentType, amount, note, category,
+    ...attachment
   };
 
   try{
-    await col.doc(id).set(newEntry);
-    showToast(currentType === 'in' ? '✓ Đã thêm tiền vào MKT team' : '✓ Đã ghi nhận chi phí');
+    await col.doc(id).set(entryData);
+    if(editingId){
+      showToast('✓ Đã cập nhật giao dịch');
+    }else{
+      showToast(currentType === 'in' ? '✓ Đã thêm tiền vào MKT team' : '✓ Đã ghi nhận chi phí');
+    }
     resetForm();
   }catch(e){
     showToast('⚠ Lỗi khi lưu giao dịch: ' + e.message);
@@ -616,7 +736,7 @@ async function exportExcel(){
   btn.disabled = true;
   btn.textContent = 'Đang xuất...';
   try{
-    const list = entries.slice().sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+    const list = entries.slice().sort((a,b)=> (effectiveDate(a)+a.id).localeCompare(effectiveDate(b)+b.id));
 
     const wb = new ExcelJS.Workbook();
     wb.creator = 'Sổ Quỹ MKT Team';
@@ -625,7 +745,8 @@ async function exportExcel(){
 
     ws.columns = [
       { header:'STT', key:'stt', width:6 },
-      { header:'Ngày', key:'date', width:12 },
+      { header:'Ngày nhập liệu', key:'date', width:14 },
+      { header:'Ngày thực thi', key:'executionDate', width:14 },
       { header:'Loại', key:'type', width:14 },
       { header:'Nội dung', key:'note', width:38 },
       { header:'Danh mục', key:'category', width:18 },
@@ -655,10 +776,13 @@ async function exportExcel(){
       running += (e.type === 'in' ? e.amount : -e.amount);
       if(e.type==='in') totalIn += e.amount; else totalOut += e.amount;
 
-      const d = new Date(e.date + 'T00:00:00');
+      const d = new Date((e.date || '') + 'T00:00:00');
+      const execDateStr = effectiveDate(e);
+      const execD = new Date(execDateStr + 'T00:00:00');
       const row = ws.addRow({
         stt: i+1,
-        date: isNaN(d) ? e.date : d,
+        date: isNaN(d) ? (e.date || '') : d,
+        executionDate: isNaN(execD) ? execDateStr : execD,
         type: e.type === 'in' ? 'Vào MKT team' : 'Chi',
         note: e.note || '',
         category: e.category || '',
@@ -668,6 +792,7 @@ async function exportExcel(){
         attach: ''
       });
       row.getCell('date').numFmt = 'dd/mm/yyyy';
+      row.getCell('executionDate').numFmt = 'dd/mm/yyyy';
       row.getCell('in').numFmt = '#,##0';
       row.getCell('out').numFmt = '#,##0';
       row.getCell('balance').numFmt = '#,##0';
@@ -685,7 +810,7 @@ async function exportExcel(){
             const imgId = wb.addImage({ base64, extension: ext });
             row.height = 46;
             ws.addImage(imgId, {
-              tl: { col: 8, row: rowIndex - 1, offset: 2 },
+              tl: { col: 9, row: rowIndex - 1, offset: 2 },
               ext: { width: 60, height: 44 }
             });
             attachCell.value = e.attachmentName || 'Xem ảnh';
